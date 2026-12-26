@@ -41,6 +41,7 @@ async function openPostgres(url) {
 
 async function openPglite(dataDir) {
   const { PGlite } = await import('@electric-sql/pglite');
+  if (dataDir) fs.mkdirSync(dataDir, { recursive: true });
   const lite = new PGlite(dataDir);
   await lite.waitReady;
   return {
