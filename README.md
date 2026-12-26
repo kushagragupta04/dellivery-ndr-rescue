@@ -83,9 +83,9 @@ These runs use the rules alone, with the AI model off. The first-run scores, 82%
 ## AI usage log
 | Tool | Used for |
 | --- | --- |
-| Claude Code (Anthropic) | Planning, writing most of the code, tests and documents, and testing against the live sandbox |
+| Claude Code (Anthropic) | Helping with the design and build plan, writing most of the code, tests and documents, and testing against the live sandbox |
 | Gemini 3.5 Flash-Lite | In the product: labels messages the rules cannot read. Optional |
 
-Choices such as the stack, hosting and scope were made by the author, who reviewed the AI's plan before the build.
+The author brought the initial design document, chose the stack, hosting and scope, and approved the build plan before any code was written.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [docs/tms-findings.md](docs/tms-findings.md) for how the sandbox really behaves.
