@@ -1,1 +1,5 @@
-{ "allow": { "reattempt": true, "address": true, "prepaid": true, "rto": true }, "languages": ["en", "hi", "hinglish", "ta"] }
+{
+  "tone": "neutral",
+  "languages": ["en", "hi", "hinglish", "ta"],
+  "allow": { "reattempt": true, "address": true, "prepaid": true, "rto": true }
+}

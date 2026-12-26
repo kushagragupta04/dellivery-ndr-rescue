@@ -1,10 +1,10 @@
-import { brandPolicy } from '../brands.js';
+import { allowedLanguage, brandPolicy } from '../brands.js';
 import { enqueueWrites } from '../outbox/worker.js';
 import { getShipment, saveNdr } from '../shipments.js';
 import { addEvent } from '../timeline.js';
 import { decide, openConversation, replyParams } from './decide.js';
 import { readWithRules } from './rules.js';
-import { render } from './templates/index.js';
+import { closing, render } from './templates/index.js';
 
 const CITY_LANGUAGE = {
   Chennai: 'ta', Coimbatore: 'ta', Bengaluru: 'en', Hyderabad: 'en', Pune: 'en',
@@ -18,7 +18,7 @@ export class NotFound extends Error {}
  * Runs conversations: loads state, asks `decide` what a message means, and saves
  * the result. The web chat and the eval hooks both come through here.
  */
-export function createConversations({ db, vault, tenants, isServiceable, outbox, read = async (text) => readWithRules(text), now = () => new Date(), contact, settleMs = 20000, reminderMs = 4 * 3600000 }) {
+export function createConversations({ db, vault, tenants, isServiceable, outbox, read = async (text) => readWithRules(text), now = () => new Date(), contact, settleMs = 20000, reminderMs = 4 * 3600000, policyFor = brandPolicy }) {
   // One message at a time per conversation, so a double "yes" is handled in order.
   const tails = new Map();
   function inOrder(id, work) {
@@ -34,11 +34,14 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
 
   async function say(q, c, shipment, language, replies) {
     if (!replies.length) return;
+    const { tone } = policyFor(shipment.brand);
     const texts = replies.map((reply) => {
-      const params = replyParams(reply, { shipment, contact, renderPart: (key, p) => render(key, language, p) });
+      const params = replyParams(reply, { shipment, contact, tone, renderPart: (key, p) => render(key, language, p) });
       return render(reply[0], language, params);
     });
-    await q.query('insert into messages (conversation_id, role, text) values ($1, $2, $3)', [c.id, 'bot', texts.join(' ')]);
+    // No cheerful sign-off on a cancelled order.
+    if (replies.some(([key]) => key.startsWith('done_') && key !== 'done_rto')) texts.push(closing(language, tone));
+    await q.query('insert into messages (conversation_id, role, text) values ($1, $2, $3)', [c.id, 'bot', texts.filter(Boolean).join(' ')]);
     await event(q, c, 'bot_message', { templates: replies.map((x) => x[0]), language });
   }
 
@@ -54,32 +57,38 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
   async function open({ tenantId, awb, channel }) {
     const shipment = await getShipment(db, tenantId, awb);
     const optedOut = await isOptedOut(tenantId, shipment, channel);
-    const first = openConversation(shipment, brandPolicy(shipment.brand));
-    const language = openingLanguage(shipment);
+    const policy = policyFor(shipment.brand);
+    const first = openConversation(shipment, policy);
+    const language = allowedLanguage(policy, openingLanguage(shipment));
     const id = await db.tx(async (tx) => {
       const { rows } = await tx.query(
-        `insert into conversations (tenant_id, awb, channel, state, language, draft, outcome, first_message_at, reminder_due_at)
+        `insert into conversations (tenant_id, awb, channel, state, language, draft, outcome, first_message_at, reminder_due_at, ndr_id)
          values ($1,$2,$3,$4,$5,$6,$7, case when $8 then null else now() end,
-                 case when $8 then null else now() + $9 * interval '1 millisecond' end) returning *`,
+                 case when $8 then null else now() + $9 * interval '1 millisecond' end, $10)
+         on conflict do nothing returning *`,
         [tenantId, awb, channel, optedOut ? 'closed' : first.state, language, JSON.stringify(first.draft),
-          optedOut ? 'opt_out' : null, optedOut, reminderMs],
+          optedOut ? 'opt_out' : null, optedOut, reminderMs, shipment.ndr_id],
       );
       const c = rows[0];
+      if (!c) return null; // the poller or another request already opened this one
       await event(tx, c, optedOut ? 'blocked_opted_out' : 'conversation_started', { reason: shipment.reason_code, channel });
       if (!optedOut) await say(tx, c, shipment, language, [[first.key]]);
       return c.id;
     });
-    return { conversationId: id, messages: await botMessagesAfter(id, 0) };
+    const conversationId = id ?? (await db.query(
+      `select id from conversations where tenant_id = $1 and awb = $2 and ndr_id = $3 and channel <> 'eval'`,
+      [tenantId, awb, shipment.ndr_id])).rows[0].id;
+    return { conversationId, isNew: Boolean(id), messages: await botMessagesAfter(conversationId, 0) };
   }
 
   /**
-   * We never start a chat with a phone that has opted out. A chat the eval hooks
-   * start is blocked only if that shipment opted out: sandbox shipments share phones.
+   * We never message a phone that has opted out. Test chats (eval and demo) are
+   * blocked only if that shipment opted out, because sandbox shipments share phones.
    */
-  async function isOptedOut(tenantId, shipment, channel) {
-    const { rows } = channel === 'eval'
-      ? await db.query(`select 1 from conversations where tenant_id = $1 and awb = $2 and outcome = 'opt_out' limit 1`, [tenantId, shipment.awb])
-      : await db.query('select 1 from opt_outs where tenant_id = $1 and phone_hash = $2', [tenantId, vault.fingerprint(String(shipment.customer.phone ?? shipment.awb))]);
+  async function isOptedOut(tenantId, shipment, channel, q = db) {
+    const { rows } = channel !== 'web'
+      ? await q.query(`select 1 from conversations where tenant_id = $1 and awb = $2 and outcome = 'opt_out' limit 1`, [tenantId, shipment.awb])
+      : await q.query('select 1 from opt_outs where tenant_id = $1 and phone_hash = $2', [tenantId, vault.fingerprint(String(shipment.customer.phone ?? shipment.awb))]);
     return rows.length > 0;
   }
 
@@ -97,13 +106,14 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
     const { rows: [message] } = await db.query(
       `insert into messages (conversation_id, role, text) values ($1, 'customer', $2) returning id`, [c.id, text]);
 
-    if (c.outcome === 'opt_out') return []; // never again, whatever arrives
+    if (c.outcome === 'opt_out' || (await isOptedOut(c.tenant_id, shipment, c.channel))) return []; // never again, whatever arrives
     const reading = await read(text, { conversation: c, shipment });
     if (c.handled_by === 'human' && !reading.stop) {
       await event(db, c, 'customer_message', { answeredBy: 'human' });
       return [];
     }
-    const language = reading.language ?? c.language;
+    const policy = policyFor(shipment.brand);
+    const language = allowedLanguage(policy, reading.language ?? c.language);
 
     let result;
     if (c.state === 'writing' && !reading.stop) {
@@ -111,7 +121,7 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
     } else {
       const client = await tenants.clientFor(c.tenant_id);
       result = await decide({
-        conversation: c, shipment, policy: brandPolicy(shipment.brand), text, reading, now: now(),
+        conversation: c, shipment, policy, text, reading, now: now(),
         isServiceable: (pincode) => isServiceable(client, pincode),
       });
     }
@@ -123,7 +133,7 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
         `update conversations set state = $2, draft = $3, language = $4, version = $5,
            outcome = coalesce($6, case when $2 = 'closed' then outcome end),
            needs_attention = coalesce($7, needs_attention), updated_at = now(),
-           reminder_due_at = case when $8 and reminded_at is null then now() + $9 * interval '1 millisecond' end
+           reminder_due_at = case when $8 then now() + $9 * interval '1 millisecond' end
          where id = $1`,
         [c.id, result.state, JSON.stringify(result.draft), language, version, result.outcome ?? null,
           result.attention ?? null, waiting, reminderMs],
@@ -131,6 +141,7 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
       const { yes, no, day, slot, cancel, prepaid, stop, abusive, discount, offTopic } = reading;
       await event(tx, c, 'customer_message', {
         understood: Object.fromEntries(Object.entries({ yes, no, day, slot, cancel, prepaid, stop, abusive, discount, offTopic }).filter(([, v]) => v)),
+        readBy: reading.by ?? 'rules',
         next: result.state,
       });
       if (result.attention) await event(tx, c, 'handed_to_ops', { reason: result.attention });
@@ -180,7 +191,8 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
         [c.id, next.state, JSON.stringify(next.draft), next.attention ?? null, version, !failed || isOptOut],
       );
       if (next.attention) await event(tx, c, 'handed_to_ops', { reason: next.attention });
-      if (c.handled_by === 'bot') await say(tx, c, shipment, c.language, next.replies);
+      // A person in charge asks their own questions, but a recorded result is always confirmed.
+      if (c.handled_by === 'bot' || !failed) await say(tx, c, shipment, c.language, next.replies);
     });
   }
 
@@ -197,5 +209,33 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
     return { state: 'handed_over', draft, replies: [['handover']], attention: `TMS write not confirmed (${failed.kind})` };
   }
 
-  return { start, open, receive, finish };
+  /**
+   * Called when a customer has been quiet too long. The first time it sends the
+   * one reminder; the second time it hands the chat to the ops team.
+   */
+  const followUp = (conversationId) => inOrder(conversationId, () => db.tx(async (tx) => {
+    const { rows: [c] } = await tx.query(
+      `select * from conversations where id = $1 and reminder_due_at <= now() and handled_by = 'bot'
+         and state in ('collecting','awaiting_yes') for update`, [conversationId]);
+    if (!c) return null;
+    const shipment = await getShipment(tx, c.tenant_id, c.awb);
+    if (await isOptedOut(c.tenant_id, shipment, c.channel, tx)) {
+      await tx.query(`update conversations set state = 'closed', outcome = 'opt_out', reminder_due_at = null, updated_at = now() where id = $1`, [c.id]);
+      await event(tx, c, 'blocked_opted_out');
+      return 'opted_out';
+    }
+    if (c.reminded_at) {
+      const attention = 'No reply after one reminder';
+      await tx.query(`update conversations set state = 'handed_over', needs_attention = $2, reminder_due_at = null, updated_at = now() where id = $1`, [c.id, attention]);
+      await event(tx, c, 'handed_to_ops', { reason: attention });
+      return 'handed_over';
+    }
+    await tx.query(
+      `update conversations set reminded_at = now(), reminder_due_at = now() + $2 * interval '1 millisecond', updated_at = now() where id = $1`,
+      [c.id, reminderMs]);
+    await say(tx, c, shipment, c.language, [['reminder']]);
+    return 'reminded';
+  }));
+
+  return { start, open, receive, finish, followUp, inOrder, event, isOptedOut, settleMs, now };
 }

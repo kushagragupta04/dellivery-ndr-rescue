@@ -13,7 +13,7 @@ const PINCODES = { 400021: 1, 411021: 1, 110016: 1, 226010: 1, 560038: 1, 600020
 export async function startService({ ndrs, fault, now = () => TUESDAY, ...options }) {
   const tms = await startFakeTms({ ndrs, fault, pincodes: PINCODES });
   const db = await openDb({ url: process.env.TEST_DATABASE_URL });
-  const { app, outbox, conversations } = createApp({
+  const { app, outbox, conversations, tenants, setLiveTenant } = createApp({
     db, vault: createVault('eval-secret-eval-secret'), tmsBaseUrl: tms.url, evalHooks: true, now,
     limits: { perMinute: 6e6, burst: 1e5 }, tmsClient: { timeoutMs: 1500, retryBaseMs: 2 }, outboxOptions: { retryBaseMs: 2 }, ...options,
   });
@@ -29,7 +29,7 @@ export async function startService({ ndrs, fault, now = () => TUESDAY, ...option
     for (const text of turns) log.push((await post(`/api/eval/conversations/${opened.body.conversation_id}/messages`, { text })).body.messages);
     return { id: opened.body.conversation_id, log };
   };
-  return { tms, db, outbox, conversations, base, post, chat, close: async () => { server.closeAllConnections(); server.close(); await tms.close(); await db.close(); } };
+  return { tms, db, outbox, conversations, tenants, setLiveTenant, base, post, chat, close: async () => { server.closeAllConnections(); server.close(); await tms.close(); await db.close(); } };
 }
 
 export const ndrFor = (s) => makeNdr({

@@ -1,4 +1,4 @@
-import { cityFor, parseAddress } from './address.js';
+import { cityFor, mergeLine, parseAddress } from './address.js';
 import { bookingProblem, defaultBooking, nearestBooking, resolveDay } from './dates.js';
 
 const NEEDS = { line1: /house number/i, landmark: /landmark/i, pincode: /pincode/i };
@@ -72,7 +72,9 @@ export async function decide({ conversation, shipment, policy, text, reading: r,
   // --- What the message asks for ------------------------------------------
   const parsed = parseAddress(text);
   const expectsAddress = ['address', 'line1', 'landmark', 'pincode'].includes(d.asked);
-  const hasAddress = parsed.pincode || parsed.badPincode || parsed.landmark || (parsed.line1 && (r.address || expectsAddress));
+  // While an address is being read back, "no, flat 303" corrects it.
+  const correctsAddress = Boolean((before?.address || (d.asked === 'change' && d.address)) && !r.yes);
+  const hasAddress = parsed.pincode || parsed.badPincode || parsed.landmark || (parsed.line1 && (r.address || expectsAddress || correctsAddress));
   const isPlain = !r.yes && !r.no && !r.day && !r.slot && !r.discount && !r.cancel && !r.abusive && !r.offTopic;
   const answersPart = isPlain && parsed.leftover && ['line1', 'landmark'].includes(d.asked);
   const wantsAddress = Boolean(hasAddress || answersPart || (r.address && !r.yes));
@@ -88,15 +90,20 @@ export async function decide({ conversation, shipment, policy, text, reading: r,
   if (conversation.outcome === 'rto' && wantsAnything) return handOver('Customer changed their mind after the return was confirmed');
 
   if (r.received && !wantsVisit) return go('closed', [['received']], { outcome: 'says_received', attention: 'Customer says the parcel was already received' });
+  // "Yes, return it" answers our question; it is not a second request.
+  if (wantsReturn && before?.rto && r.yes) return commit(before);
   if (wantsReturn) return policy.allow.rto ? propose({ rto: true }) : handOver('Customer wants to cancel; this brand does not allow it in chat');
   if (r.discount) return ask('visit_or_return', ['no_promise']);
+
+  if (wantsAddress && !policy.allow.address) return handOver('Address change; this brand does not allow it in chat');
+  if (wantsVisit && !policy.allow.reattempt) return handOver('New delivery day; this brand does not allow it in chat');
 
   const next = before && !before.rto ? { ...before } : {};
   const notes = [];
 
   if (wantsAddress) {
     const a = { ...d.address };
-    if (parsed.line1) a.line1 = parsed.line1;
+    if (parsed.line1) a.line1 = mergeLine(a.line1, parsed.line1);
     if (parsed.landmark) a.landmark = parsed.landmark;
     if (answersPart) a[d.asked] = parsed.leftover;
     if (parsed.pincode) a.pincode = parsed.pincode;
@@ -109,7 +116,7 @@ export async function decide({ conversation, shipment, policy, text, reading: r,
     if (!line1) return ask('line1', ['ask_line1']);
     if (!pincode) return ask('pincode', ['ask_pincode']);
     if (a.pincode && (await isServiceable(a.pincode)) === false) {
-      delete d.address.pincode;
+      d.address = { ...a, pincode: undefined };
       d.unserved = (d.unserved ?? 0) + 1;
       return d.unserved > 1 ? handOver('No serviceable pincode') : ask('pincode', ['unserviceable', { pincode: a.pincode }]);
     }
@@ -185,8 +192,8 @@ export async function decide({ conversation, shipment, policy, text, reading: r,
 }
 
 /** Turns a reply into its template key and the values that template needs. */
-export function replyParams([key, params = {}], { shipment, contact, renderPart }) {
-  const base = { brand: shipment.brand, item: shipment.items?.[0]?.name ?? 'order', contact, ...params };
+export function replyParams([key, params = {}], { shipment, contact, tone, renderPart }) {
+  const base = { brand: shipment.brand, item: shipment.items?.[0]?.name ?? 'order', contact, tone, ...params };
   if (!params.pending) return base;
   const p = params.pending;
   const parts = [

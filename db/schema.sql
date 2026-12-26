@@ -5,6 +5,7 @@ create table if not exists tenants (
   key_enc     text not null,
   is_eval     boolean not null default false,
   sync_page   integer not null default 1,
+  synced_at   timestamptz,
   created_at  timestamptz not null default now()
 );
 
@@ -30,7 +31,9 @@ create table if not exists conversations (
   id               uuid primary key default gen_random_uuid(),
   tenant_id        text not null,
   awb              text not null,
-  channel          text not null check (channel in ('web','eval')),
+  ndr_id           text,
+  -- web: a real customer. demo: opened from the home page. eval: the test hooks.
+  channel          text not null check (channel in ('web','demo','eval')),
   state            text not null default 'collecting'
                    check (state in ('collecting','awaiting_yes','writing','closed','handed_over')),
   language         text not null default 'en',
@@ -48,6 +51,8 @@ create table if not exists conversations (
   updated_at       timestamptz not null default now(),
   foreign key (tenant_id, awb) references shipments(tenant_id, awb)
 );
+-- One chat per failed delivery, however often the poller sees it.
+create unique index if not exists conversations_one_per_ndr on conversations(tenant_id, awb, ndr_id) where channel <> 'eval';
 create index if not exists conversations_by_awb on conversations(tenant_id, awb);
 create index if not exists conversations_reminders on conversations(reminder_due_at) where reminder_due_at is not null;
 

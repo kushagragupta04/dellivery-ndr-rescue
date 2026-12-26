@@ -57,6 +57,12 @@ export async function startFakeTms({ ndrs = [], fault = () => undefined, pincode
       return ship ? send(200, ship) : fail(404, 'NOT_FOUND');
     }
 
+    if (url.pathname === '/v1/sandbox/ndr') {
+      const made = makeNdr({ reason_code: body.reason_code, customer: { name: body.customer_name, phone: '9000000001', preferred_language: body.language } });
+      ndrs.push(made);
+      shipments.set(made.awb, { awb: made.awb, status: 'NDR', address: made.address, payment_mode: 'COD', timeline: [] });
+      return send(201, made);
+    }
     const [, , , awb, action] = url.pathname.split('/');
     const ship = shipments.get(awb);
     if (!ship) return fail(404, 'NOT_FOUND');

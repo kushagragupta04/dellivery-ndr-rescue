@@ -1,14 +1,22 @@
-import { isOnlySchedule } from './schedule.js';
-import { normalise } from './text.js';
+import { findDay, findSlot, isOnlySchedule } from './schedule.js';
+import { normalise, starts } from './text.js';
 
 // Addresses are parsed here and nowhere else: they must never reach a model.
 const PIN_LABEL = '(?:pin ?code|pin(?: ?no)?|पिन ?कोड|पिन|பின் ?கோடு|பின்)';
 const FILLER = /(?<![\p{L}\p{M}])(?:sorry|it|its|it's|is|was|the|my|new|full|correct|right|wrong|actual|address|and|please|pin|pincode|code|no|hai|hain|mera|sahi|galat|pata|maaf|kijiye|karo|yes|haan|ok|माफ़|माफ|कीजिए|है|पता|गलत|सही|मेरा|और|हाँ|மன்னிக்கவும்|முகவரி|தவறு|சரி|என்|ஆம்)(?![\p{L}\p{M}])/giu;
-const PREFIX = /^(?:(?:it is|it's|its|here is|the|my|new|full|correct|mera|sahi|pura|मेरा|सही|पूरा|புதிய|சரியான|என்) )*(?:address|pata|पता|முகவரி)?(?: (?:is|hai|है))? ?[:\-–]? ?/iu;
+const PREFIX = /^(?:(?:no|nope|nahi|nahin|नहीं|இல்லை|wait|sorry|actually|oh|ok|yes|haan|हाँ|please|update|change|it should be|it is|it's|its|here is|the|my|new|full|correct|mera|sahi hai|sahi|pura|सही है|मेरा|सही|पूरा|புதிய|சரியான|என்) )*(?:address|pata|पता|முகவரி)?(?: (?:is|hai|है))? ?[:\-–]? ?/iu;
 const BEFORE = /(?<![\p{L}\p{M}])(?:near(?: to)?|landmark(?: is)?|opposite|opp\.?|behind|beside|next to|लैंडमार्क|லேண்ட்மார்க்) ?[:\-]? ?/iu;
 const AFTER = /[ ,]*(?:ke (?:paas|pass|samne|saamne|bagal(?: mein)?|piche|peeche)|के (?:पास|सामने|बगल में|पीछे)|அருகில்|பக்கத்தில்|எதிரில்|பின்னால்)(?: (?:hai|है))?$/iu;
 
 const PHONE = /(?<!\d)(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)/g;
+/**
+ * "It is flat 303" corrects only the unit: keep the building from the line we had.
+ */
+export function mergeLine(old, line) {
+  const [unit, ...rest] = String(old ?? '').split(', ');
+  const onlyUnit = /^(?:(?:flat|house|door|plot|room|unit|h\.?|makaan|ghar|फ्लैट|मकान|வீட்டு|எண்)(?: ?(?:no|number|num|नंबर|எண்)\.?)? ?)?#?\d[\w/-]*$/iu;
+  return onlyUnit.test(line) && rest.length && /\d/.test(unit) ? [line, ...rest].join(', ') : line;
+}
 const tidy = (s) => s.replace(/\s+/g, ' ').replace(/^[\s,.:;\-–।]+|[\s,.:;\-–।]+$/gu, '');
 const isOnlyFiller = (s) => !s.replace(FILLER, '').replace(/[^\p{L}\p{N}]/gu, '');
 
@@ -29,11 +37,17 @@ function takePincode(text) {
 function dropIntro(text) {
   let out = text;
   for (let m = /[.।:] /u.exec(out); m && !/\d/.test(out.slice(0, m.index)); m = /[.।:] /u.exec(out)) {
-    if (!/\d/.test(out.slice(m.index))) break;
+    if (!/\d/.test(out.slice(m.index)) || /(?:^|[^\p{L}])(?:no|h|d|flat|plot)$/iu.test(out.slice(0, m.index))) break;
     out = out.slice(m.index + 2);
   }
   return out.replace(PREFIX, '');
 }
+
+// "ghar ka number 56 hai" is a sentence about the number, not the address line itself.
+// Words that make a phrase an address even if it also names a day: "2nd Cross, Sunday Market".
+const PLACE = starts('road|rd|street|lane|gali|nagar|colony|society|apartment|apt|flat|house|h\\.? ?no|door|tower|block|sector|phase|cross|main|floor|villa|residency|complex|market|shop|plot|marg|chowk|bazaa?r|enclave|makaan|ghar|गली|नगर|कॉलोनी|मकान|घर|फ्लैट|रोड|सेक्टर|தெரு|நகர்|சாலை|எண்');
+const isTiming = (part) => isOnlySchedule(part) || (!PLACE.test(part) && Boolean(findDay(part) || findSlot(part)));
+const NUMBER_SENTENCE = /^(?:(?:mera |my )?(?:ghar|makaan|house|flat|घर|मकान)(?: ka| का)?(?: (?:number|no|नंबर))) (?:is )?(\S+) (?:hai|है)$/iu;
 
 export function parseAddress(raw) {
   const { pincode = null, bad = null, rest } = takePincode(normalise(raw).replace(PHONE, ' '));
@@ -51,7 +65,7 @@ export function parseAddress(raw) {
       part = tidy(part.slice(0, before.index));
     }
     // "tomorrow evening" sent along with an address is not part of it.
-    if (part && !isOnlySchedule(part) && !isOnlyFiller(part)) line.push(part);
+    if (part && !isTiming(part) && !isOnlyFiller(part)) line.push(part.replace(NUMBER_SENTENCE, '$1'));
   }
   const line1 = line.join(', ');
   return { line1: /\d/.test(line1) ? line1 : null, landmark: landmark || null, pincode, badPincode: bad, leftover: line1 || null };

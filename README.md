@@ -1,0 +1,91 @@
+# Dellivery NDR Rescue
+
+When a delivery fails, this agent messages the customer in English, Hindi, Hinglish or Tamil, agrees a fix, and records it in Dellivery's transport system (TMS) without booking twice. The NDR desk watches every chat in a console and can take over.
+
+**Live link:** _added after deployment_
+
+## Test logins
+| Page | Login |
+| --- | --- |
+| Customer chat: `/` | None. Pick a failure reason and a language |
+| Ops console: `/console` | User `desk`, password `rescue-demo-2026` |
+
+All shipments and customers are sandbox data.
+
+## Try it in two minutes
+1. On the home page, choose **Not reachable** and open the chat.
+2. Write `kal shaam ko bhej do`, check the date it repeats, then write `haan`.
+3. Open the console, pick that chat and read its timeline.
+4. Press **Take over**, and try sending `You get 10% off`. It is blocked.
+
+## Run it locally
+Needs Node 22 or newer. No database to install: without `DATABASE_URL` it uses a local file database.
+
+```bash
+npm ci
+cp .env.example .env
+node scripts/create-tenant.mjs   # makes a TMS sandbox key and saves it in .env
+# In .env, set APP_SECRET (openssl rand -hex 32) and CONSOLE_PASSWORD
+npm run build
+npm run dev                      # http://localhost:3000
+```
+
+The sandbox sometimes fails for minutes at a time. If making a key fails, run that line again. `.env.example` explains every setting.
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | All tests, on a fake TMS that loses responses |
+| `npm run eval` | The 300 sample chats, with accuracy and ₹ cost per rescue |
+| `npm run eval:hard` | 148 harder chats |
+| `npm run seed:demo` | Plays simulated customers into a running server |
+| `scripts/deploy-azure.sh` | Creates the Azure resources and deploys |
+
+To deploy, sign in with `az login` and create `.env.production` with `TMS_BASE_URL`, `TMS_API_KEY`, a new `APP_SECRET`, `CONSOLE_USER`, `CONSOLE_PASSWORD`, `EVAL_HOOKS_ENABLED=true` and `GEMINI_API_KEY`.
+
+## Test hooks
+On when `EVAL_HOOKS_ENABLED=true`.
+
+```
+POST /api/eval/conversations                 {"awb", "tms_api_key"}  → {"conversation_id", "messages": [{"text"}]}
+POST /api/eval/conversations/{id}/messages   {"text"}                → {"messages": [{"text"}]}
+```
+
+The second call answers once the TMS write has settled, or after 20 seconds with "still recording" while it carries on in the background.
+
+## Feature status
+| | Requirement | Status |
+| --- | --- | --- |
+| M1 | Discovery note | Done: [docs/discovery.md](docs/discovery.md) |
+| M2 | TMS client: retries, rate limit, pagination, idempotent writes | Done |
+| M3 | Agent: five reasons, four languages, read-back, one reminder, polite close | Done |
+| M4 | Write-back and per-shipment timeline | Done |
+| M5 | Ops console: filters, chat view, takeover, metrics | Done |
+| M6 | PII masking, no promises, STOP | Done |
+| G1 | Eval harness and ₹ cost per rescue | Done |
+| G2 | Per-brand tone, allowed actions and languages | Done: `config/brands/`. Dellivery gave no brand rules, so the tones are our examples and no real brand is restricted |
+| Bonus | Pincode serviceability check | Done |
+| Bonus | Replies in Hindi and Tamil script | Done; not yet reviewed by a native speaker |
+| Bonus | Outbound voice call | Not built |
+
+## Results
+| Chats | Correct outcome in the TMS |
+| --- | --- |
+| 300 supplied samples, every third write response lost | 300 |
+| 72 harder chats, first run | 53 |
+| 44 new chats, first run after fixes | 36 |
+| 32 more new chats, first run after more fixes | 27 |
+| All 148 harder chats, now | 148 |
+
+These runs use the rules alone, with the AI model off. The first-run scores, 82% and 84%, are the honest guide to unseen messages: the rules were later fixed for every miss. We wrote the harder chats ourselves, so real customers will find new gaps.
+
+**Cost:** about ₹2.70 per rescue at 1,000 rescues a month. That is nearly all hosting, assumed at $30 a month and ₹90 to the dollar in `config/costs.json`. Real WhatsApp messages would add to it.
+
+## AI usage log
+| Tool | Used for |
+| --- | --- |
+| Claude Code (Anthropic) | Planning, writing most of the code, tests and documents, and testing against the live sandbox |
+| Gemini 3.5 Flash-Lite | In the product: labels messages the rules cannot read. Optional |
+
+Choices such as the stack, hosting and scope were made by the author, who reviewed the AI's plan before the build.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [docs/tms-findings.md](docs/tms-findings.md) for how the sandbox really behaves.

@@ -77,6 +77,15 @@ export function createTmsClient({ baseUrl, apiKey, limiter, timeoutMs = 7000, re
     findNdr: (awb) => read(`/v1/ndr?awb=${encodeURIComponent(awb)}`),
     getShipment: (awb) => read(`/v1/shipments/${encodeURIComponent(awb)}`),
     getPincode: (pincode) => read(`/v1/pincodes/${encodeURIComponent(pincode)}`),
+    /** Sandbox only: makes a fresh failed delivery. Repeating it is harmless, so it retries like a read. */
+    async createTestNdr(body) {
+      for (let attempt = 1; ; attempt++) {
+        const res = await request('POST', '/v1/sandbox/ndr', { body, priority: PRIORITY.live });
+        if (res.status >= 200 && res.status < 300) return res.body;
+        if (attempt === readAttempts) throw new TmsError(`TMS returned ${res.status}`, { status: res.status });
+        if (res.status !== 429) await sleep(backoff(attempt, retryBaseMs));
+      }
+    },
     write,
   };
 }

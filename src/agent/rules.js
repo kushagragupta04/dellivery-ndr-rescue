@@ -26,7 +26,9 @@ const BARE_STOP = /^(?:please |pls |just )?(?:stop|unsubscribe|opt[ -]?out|स�
 const isStop = any(
   words('(?:stop|quit) (?:sending|messaging|texting|calling|contacting|bhejna|msg|message|messages|sms|whatsapp)'),
   words("(?:don'?t|do not|never) (?:ever )?(?:message|text|contact|call|msg|whatsapp)(?: me)?"),
-  words('no more (?:messages|msgs|texts|calls)|unsubscribe(?: me)?|remove my number'),
+  words('no more (?:messages|msgs|texts|calls)|unsubscribe(?: me)?|remove my number|leave me alone|do not disturb|dnd'),
+  words("(?:do(?:n'?t| not)|no longer|never) (?:want|wish|need)(?: \\S+){0,5} (?:messages?|msgs?|texts?|sms|calls?|whatsapps?|notifications?|updates)"),
+  words('(?:messages?|msgs?|sms|calls?|मैसेज|मेसेज|कॉल) (?:nahi|nahin|nhi|नहीं) (?:chahiye|chaiye|चाहिए)'),
   words('(?:messages?|msgs?|sms|whatsapp|call)(?: \\S+)? (?:bandh?|mat|na) (?:karo|kardo|kar do|karna|bhejo|bhejna|kijiye)'),
   words('(?:mat|na) (?:bhejo|bhejna|karo) (?:messages?|msgs?|sms|call)'),
   // Not a bare "फ़ोन बंद": "फ़ोन बंद था" means "my phone was off".
@@ -46,11 +48,11 @@ const isDontCancel = any(
   starts('ரத்து செய்ய வேண்டாம்|ரத்து செய்யாதீர்கள்'),
 );
 const isExplicitCancel = any(
-  words("cancel\\w*|never ordered|(?:did(?:n'?t| not)|have(?:n'?t| not)) ordere?d?|not ordered|not my order|(?:return|send|take) (?:it|this|the (?:order|parcel|package))(?: back)?|refuse"),
+  words("cancel\\w*|(?:nobody|no ?one|none of us)(?: \\S+){0,4} ordered|never (?:ordered|placed|bought|booked)|(?:did(?:n'?t| not)|have(?:n'?t| not)) (?:place|placed|buy|bought|book|booked)(?: \\S+){0,3}|(?:did(?:n'?t| not)|have(?:n'?t| not)) ordere?d?|not ordered|not my order|(?:return|send|take) (?:it|this|the (?:order|parcel|package))(?: back)?|refuse"),
   words('order (?:hi )?(?:nahi|nahin|nhi) (?:kiya|kia|kari|tha)|wapas (?:le|kar|bhej)\\S*(?: \\S+)?|cancel kar\\S*|return kar\\S*'),
   /^(?:return|wapas|वापस|திருப்பி)(?: (?:it|please|karo|kar do|करो))?$/iu,
   words('रद्द \\S+|कैंसिल\\S*|वापस (?:ले|कर|भेज)\\S*|ऑर्डर (?:ही )?नहीं \\S+'),
-  starts('ரத்து|ஆர்டர் செய்யவில்லை|திருப்பி அனுப்ப|திரும்ப அனுப்ப'),
+  starts('ரத்து|கேன்சல்|ஆர்டர் (?:செய்யவில்லை|செய்யல|பண்ணல|பண்ணவில்லை|போடல|போடவில்லை)|திருப்பி (?:அனுப்ப|எடு)|திரும்ப அனுப்ப'),
 );
 const isUnwanted = any(
   words("(?:do(?:n'?t| not)|no longer) (?:want|need)(?: (?:it|this))?|not (?:needed|interested|required)"),
@@ -66,6 +68,14 @@ const isPrepaid = any(
   words('upi|gpay|google pay|phonepe|paytm|prepaid|pay(?:ing|ment)? (?:it )?(?:now )?(?:online|link|by card)|online (?:pay\\w*|payment)|payment link|net ?banking|(?:credit|debit) card|pay online|online'),
   words('ऑनलाइन|यूपीआई|पेमेंट लिंक|भुगतान लिंक'),
   starts('ஆன்லைன|யுபிஐ|பேமெண்ட் லிங்க்'),
+);
+const ONLINE = 'online|upi|gpay|google pay|phonepe|paytm|prepaid|net ?banking|cards?|links?';
+/** "I don't use UPI" turns online payment down. "No cash, online please" does not. */
+const isNotPrepaid = any(
+  words(`(?:no|not|don'?t|do not|dont|can'?t|cannot|never|won'?t|without) (?:(?!cash|card)[^\\s,.]+ ){0,3}(?:${ONLINE})`),
+  words(`(?:${ONLINE}) (?:(?!cash)[^\\s,.]+ ){0,3}(?:nahi|nahin|nhi|mat|not (?:possible|working))`),
+  words('(?:ऑनलाइन|यूपीआई)(?: [^\\s,।]+){0,3} (?:नहीं|मत)|(?:cash|नकद|कैश) (?:hi|ही)|only cash|cash only'),
+  /(?:ஆன்லைன|யுபிஐ)[^,.]*(?:வேண்டாம்|முடியாது|இல்லை|தெரியாது)/u,
 );
 const isReceived = any(
   words("(?:already |have )(?:received|got|delivered)|(?:i )?(?:received|got) (?:it|the (?:parcel|order|package))|(?:mil|aa) (?:gaya|chuka|gya)(?: hai)?|मिल (?:गया|चुका)(?: है)?"),
@@ -95,10 +105,12 @@ const isAboutDelivery = any(
 
 // --- Yes and no -----------------------------------------------------------
 const YES = any(
-  words("yes|yeah|yep|yup|ya|y|ok|okay|okey|sure|correct|right|confirm(?:ed)?|perfect|fine|go ahead|done|haa?n|haa|ha|ji|sahi|theek|thik|bilkul|kar ?do|pakka|aama|aamaam|sari"),
-  words('हाँ|हां|हा|जी|सही|ठीक|बिल्कुल|बिलकुल|पक्का|कर दो|कर दीजिए'),
-  starts('ஆம்|ஆமாம்|சரி|ஓகே'), /👍|✅|👌/u,
+  words("ye+s+|yeah+|yep+|yup+|yea|ya+|y|o?k+|oka+y+|okey|sure|correct|right|confirm(?:ed)?|perfect|fine|go ahead|done|sounds? good|(?:that|it|this) works|agreed?|alright|all right|absolutely|definitely|of course|exactly|h+a+n+(?:ji)?|haa|ha|ji|sahi|theek|thee?k|thik|bilkul|kar ?do|pakka|zaroor|aama|aamaam|aamam|aam|sari|seri"),
+  words('हाँ|हां|हा|हाँजी|हांजी|जी|सही|ठीक|बिल्कुल|बिलकुल|पक्का|ज़रूर|जरूर|अच्छा|ओके|कर दो|कर दीजिए'),
+  starts('ஆம்|ஆமாம்|ஆமா|சரி|ஓகே|நிச்சய'), /👍|✅|👌/u,
 );
+// These agree only as a short reply: "great" is a yes, "whenever works for you" is not.
+const WEAK_YES = /^(?:(?:all|very|ok|oh|yes|that is|that's|thats|looks|works|sounds) )?(?:good|great|cool|nice|works)(?: (?:for me|to me|fine|thanks|thank you))?$/iu;
 const NO = any(
   words("no|nope|nah|not|wrong|incorrect|don'?t|nahi|nahin|nhi|galat|mat"), words('नहीं|नही|गलत|ग़लत|मत'),
   starts('இல்லை|தவறு|வேண்டாம்|illai|vendam'),
@@ -126,11 +138,11 @@ export function readWithRules(raw) {
     stop: BARE_STOP.test(bare) || isStop(text),
     abusive: isAbuse(text),
     cancel, discount, day, slot, received, offTopic,
-    prepaid: isPrepaid(text),
+    prepaid: isPrepaid(text) && !isNotPrepaid(text),
     wrongPerson: isWrongPerson(text),
     human: isHuman(text),
     address: isAddress(text),
-    yes: YES(text) && !no && !HEDGE(text),
+    yes: (YES(text) || WEAK_YES.test(bare)) && !no && !HEDGE(text),
     no,
   };
 }
