@@ -37,6 +37,7 @@ create table if not exists conversations (
   draft            jsonb not null default '{}',
   version          integer not null default 0,
   outcome          text,
+  resolved_version integer,
   handled_by       text not null default 'bot' check (handled_by in ('bot','human')),
   needs_attention  text,
   reminder_due_at  timestamptz,

@@ -1,0 +1,63 @@
+import { isOnlySchedule } from './schedule.js';
+import { normalise } from './text.js';
+
+// Addresses are parsed here and nowhere else: they must never reach a model.
+const PIN_LABEL = '(?:pin ?code|pin(?: ?no)?|पिन ?कोड|पिन|பின் ?கோடு|பின்)';
+const FILLER = /(?<![\p{L}\p{M}])(?:sorry|it|its|it's|is|was|the|my|new|full|correct|right|wrong|actual|address|and|please|pin|pincode|code|no|hai|hain|mera|sahi|galat|pata|maaf|kijiye|karo|yes|haan|ok|माफ़|माफ|कीजिए|है|पता|गलत|सही|मेरा|और|हाँ|மன்னிக்கவும்|முகவரி|தவறு|சரி|என்|ஆம்)(?![\p{L}\p{M}])/giu;
+const PREFIX = /^(?:(?:it is|it's|its|here is|the|my|new|full|correct|mera|sahi|pura|मेरा|सही|पूरा|புதிய|சரியான|என்) )*(?:address|pata|पता|முகவரி)?(?: (?:is|hai|है))? ?[:\-–]? ?/iu;
+const BEFORE = /(?<![\p{L}\p{M}])(?:near(?: to)?|landmark(?: is)?|opposite|opp\.?|behind|beside|next to|लैंडमार्क|லேண்ட்மார்க்) ?[:\-]? ?/iu;
+const AFTER = /[ ,]*(?:ke (?:paas|pass|samne|saamne|bagal(?: mein)?|piche|peeche)|के (?:पास|सामने|बगल में|पीछे)|அருகில்|பக்கத்தில்|எதிரில்|பின்னால்)(?: (?:hai|है))?$/iu;
+
+const PHONE = /(?<!\d)(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)/g;
+const tidy = (s) => s.replace(/\s+/g, ' ').replace(/^[\s,.:;\-–।]+|[\s,.:;\-–।]+$/gu, '');
+const isOnlyFiller = (s) => !s.replace(FILLER, '').replace(/[^\p{L}\p{N}]/gu, '');
+
+/** Pulls the pincode out. `bad` holds a number that was meant as a pincode but is not six digits. */
+function takePincode(text) {
+  const labelled = new RegExp(`(?<![\\p{L}\\p{M}])${PIN_LABEL}(?: (?:is|hai|है))? ?[:\\-]? ?((?:\\d[ -]?){3,9})`, 'iu').exec(text);
+  const loose = /(?<![\d+])[1-9]\d{2} ?\d{3}(?!\d)/.exec(text)
+    ?? /(?<![\d+])[1-9](?: \d){5}(?! ?\d)/.exec(text)
+    ?? /(?<![\d+])\d{4,5}(?!\d)|(?<![\d+])\d{7}(?!\d)/.exec(text);
+  const hit = labelled ?? loose;
+  if (!hit) return { rest: text };
+  const digits = (labelled ? hit[1] : hit[0]).replace(/\D/g, '');
+  const rest = text.slice(0, hit.index) + ' , ' + text.slice(hit.index + hit[0].length);
+  return /^[1-9]\d{5}$/.test(digits) ? { pincode: digits, rest } : { bad: digits, rest };
+}
+
+/** Drops an introduction such as "The address is wrong." when it holds no digits. */
+function dropIntro(text) {
+  let out = text;
+  for (let m = /[.।:] /u.exec(out); m && !/\d/.test(out.slice(0, m.index)); m = /[.।:] /u.exec(out)) {
+    if (!/\d/.test(out.slice(m.index))) break;
+    out = out.slice(m.index + 2);
+  }
+  return out.replace(PREFIX, '');
+}
+
+export function parseAddress(raw) {
+  const { pincode = null, bad = null, rest } = takePincode(normalise(raw).replace(PHONE, ' '));
+  let landmark = null;
+  const line = [];
+  for (const piece of dropIntro(rest).split(/[,\n]/)) {
+    let part = tidy(piece);
+    if (!part || isOnlyFiller(part)) continue;
+    const before = BEFORE.exec(part);
+    if (AFTER.test(part)) {
+      landmark = tidy(part.replace(AFTER, ''));
+      part = '';
+    } else if (before) {
+      landmark = tidy(part.slice(before.index + before[0].length)) || landmark;
+      part = tidy(part.slice(0, before.index));
+    }
+    // "tomorrow evening" sent along with an address is not part of it.
+    if (part && !isOnlySchedule(part) && !isOnlyFiller(part)) line.push(part);
+  }
+  const line1 = line.join(', ');
+  return { line1: /\d/.test(line1) ? line1 : null, landmark: landmark || null, pincode, badPincode: bad, leftover: line1 || null };
+}
+
+// First two digits of a pincode, for the ten pilot cities. The TMS does not
+// return a city, so this only catches a pincode from another pilot city.
+const CITY_BY_PREFIX = { 11: 'Delhi', 22: 'Lucknow', 30: 'Jaipur', 40: 'Mumbai', 41: 'Pune', 50: 'Hyderabad', 56: 'Bengaluru', 60: 'Chennai', 64: 'Coimbatore', 80: 'Patna' };
+export const cityFor = (pincode, fallback) => CITY_BY_PREFIX[String(pincode).slice(0, 2)] ?? fallback;
