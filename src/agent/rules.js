@@ -4,7 +4,7 @@ import { any, normalise, starts, words } from './text.js';
 
 // --- Language -------------------------------------------------------------
 const HINGLISH = words(
-  'hai|hain|hoon|hun|nahi|nahin|nhi|kal|parso|parson|aaj|abhi|haan|kya|kyun|karo|kardo|bhejo|bhej|bhejna|mein|ghar|galat|chahiye|mera|meri|mujhe|aap|tum|toh|bhaiya|bhai|subah|shaam|dopahar|paas|wapas|tha|thi|raha|rahi|accha|theek|thik|sahi|dena|lena|lunga|lungi|paise|kaun|baje|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|jao|aana|aao|aa',
+  'hai|hain|hoon|hun|nahi|nahin|nhi|kal|parso|parson|aaj|abhi|haan|kya|kyun|karo|kardo|bhejo|bhej|bhejna|mein|ghar|galat|chahiye|mera|meri|mujhe|aap|tum|toh|bhaiya|bhai|subah|shaam|dopahar|paas|wapas|tha|thi|raha|rahi|accha|theek|thik|sahi|dena|lena|lunga|lungi|paise|kaun|baje|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|jao|aana|aao|aa|kar|dunga|dungi|karunga|karungi|gaya|gayi|dijiye|kijiye|de do|lao|laao|hoga',
 );
 const ROMAN_TAMIL = words('naalai|naalaikku|nalaiku|innaikku|innaiku|vendam|venum|illai|aama|aamaam|kaalai|maalai|madhiyam|anuppunga|vaanga|panam');
 

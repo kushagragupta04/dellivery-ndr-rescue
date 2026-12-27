@@ -5,12 +5,13 @@ export const REASON = {
 export const LANGUAGE = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil' };
 export const SOURCE = { web: 'Customers', demo: 'Demo chats', eval: 'Test hooks' };
 export const STATUS = {
-  attention: 'Needs attention', human: 'With a person', waiting: 'Waiting for customer', recording: 'Recording in TMS',
+  attention: 'Needs attention', no_reply: 'No reply', human: 'With a person', waiting: 'Waiting for customer', recording: 'Recording in TMS',
   rescued: 'Rescued', returned: 'Return confirmed', opted_out: 'Opted out', closed: 'Closed',
 };
 
 /** One label and colour for a conversation, most urgent first. */
 export function statusOf(c) {
+  if (c.needs_attention?.startsWith('No reply')) return ['No reply', 'plain'];
   if (c.needs_attention) return ['Needs attention', 'warn'];
   if (c.handled_by === 'human') return ['With a person', 'info'];
   if (c.state === 'writing') return ['Recording', 'info'];

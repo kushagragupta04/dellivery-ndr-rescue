@@ -54,7 +54,7 @@ export function Detail({ id, onClose, onChange }) {
             </form>
           )}
           {human && !optedOut && <Act busy={busy} onAct={(body) => run('actions', body)} />}
-          {!human && <p className="hint">{optedOut ? 'This customer opted out and will not be messaged again.' : 'The bot is handling this chat. Take over to reply yourself.'}</p>}
+          {!human && <p className="hint">{optedOut ? 'This customer opted out and will not be messaged again.' : c.needs_attention ? 'This chat is waiting for your team. Take over to reply.' : c.state === 'closed' ? 'This chat is finished. Take over to write again.' : 'The bot is handling this chat. Take over to reply yourself.'}</p>}
         </div>
         <aside>
           <dl>

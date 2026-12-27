@@ -3,7 +3,7 @@ import { normalise, starts } from './text.js';
 
 // Addresses are parsed here and nowhere else: they must never reach a model.
 const PIN_LABEL = '(?:pin ?code|pin(?: ?no)?|पिन ?कोड|पिन|பின் ?கோடு|பின்)';
-const FILLER = /(?<![\p{L}\p{M}])(?:sorry|it|its|it's|is|was|the|my|new|full|correct|right|wrong|actual|address|and|please|pin|pincode|code|no|hai|hain|mera|sahi|galat|pata|maaf|kijiye|karo|yes|haan|ok|माफ़|माफ|कीजिए|है|पता|गलत|सही|मेरा|और|हाँ|மன்னிக்கவும்|முகவரி|தவறு|சரி|என்|ஆம்)(?![\p{L}\p{M}])/giu;
+const FILLER = /(?<![\p{L}\p{M}])(?:sorry|it|its|it's|is|was|the|my|new|full|correct|right|wrong|actual|address|and|please|pin|pincode|code|no|hai|hain|kar|do|kardo|dena|dijiye|bhej|bhejo|deliver|there|mera|sahi|galat|pata|maaf|kijiye|karo|yes|haan|ok|माफ़|माफ|कीजिए|है|पता|गलत|सही|मेरा|और|हाँ|மன்னிக்கவும்|முகவரி|தவறு|சரி|என்|ஆம்)(?![\p{L}\p{M}])/giu;
 const PREFIX = /^(?:(?:no|nope|nahi|nahin|नहीं|இல்லை|wait|sorry|actually|oh|ok|yes|haan|हाँ|please|update|change|it should be|it is|it's|its|here is|the|my|new|full|correct|mera|sahi hai|sahi|pura|सही है|मेरा|सही|पूरा|புதிய|சரியான|என்) )*(?:address|pata|पता|முகவரி)?(?: (?:is|hai|है))? ?[:\-–]? ?/iu;
 const BEFORE = /(?<![\p{L}\p{M}])(?:near(?: to)?|landmark(?: is)?|opposite|opp\.?|behind|beside|next to|लैंडमार्क|லேண்ட்மார்க்) ?[:\-]? ?/iu;
 const AFTER = /[ ,]*(?:ke (?:paas|pass|samne|saamne|bagal(?: mein)?|piche|peeche)|के (?:पास|सामने|बगल में|पीछे)|அருகில்|பக்கத்தில்|எதிரில்|பின்னால்)(?: (?:hai|है))?$/iu;
@@ -33,14 +33,22 @@ function takePincode(text) {
   return /^[1-9]\d{5}$/.test(digits) ? { pincode: digits, rest } : { bad: digits, rest };
 }
 
+// "H. No. 23", "St. Marks Road": a full stop that does not end a sentence.
+const SHORT_FORM = /(?:^|[^\p{L}])(?:no|h|d|dr|st|mr|mrs|smt|plot)$/iu;
+// "Please make it ...", "Deliver to ...", "Now I stay at ...", "Naya address ...": the address starts after these.
+const LEAD_IN = /^[^\d,]*?(?<![\p{L}\p{M}])(?:make it|(?:change|update|correct|send|deliver)(?: it| this| the address| my address)? to|(?:stay|live|staying|living|moved|shifted) (?:at|in|to)|(?:new|naya|nayi|sahi|correct|right|नया|सही) (?:address|pata|पता)(?: (?:is|hai|है))?) ?[:\-–]? ?/iu;
+
+const COMPLAINT = starts('wrong|galat|incorrect|purana|गलत|पुराना|தவறான');
+
 /** Drops an introduction such as "The address is wrong." when it holds no digits. */
 function dropIntro(text) {
   let out = text;
-  for (let m = /[.।:] /u.exec(out); m && !/\d/.test(out.slice(0, m.index)); m = /[.।:] /u.exec(out)) {
-    if (!/\d/.test(out.slice(m.index)) || /(?:^|[^\p{L}])(?:no|h|d|flat|plot)$/iu.test(out.slice(0, m.index))) break;
-    out = out.slice(m.index + 2);
+  for (let m = /[.।:!?] /u.exec(out); m && !/\d/.test(out.slice(0, m.index)); m = /[.।:!?] /u.exec(out)) {
+    const [before, after] = [out.slice(0, m.index), out.slice(m.index + 2)];
+    if (!/\d/.test(after) || SHORT_FORM.test(before) || (/(?:^|[^\p{L}])flat$/iu.test(before) && /^\d/.test(after))) break;
+    out = after;
   }
-  return out.replace(PREFIX, '');
+  return out.replace(LEAD_IN, '').replace(PREFIX, '');
 }
 
 // "ghar ka number 56 hai" is a sentence about the number, not the address line itself.
@@ -54,8 +62,8 @@ export function parseAddress(raw) {
   let landmark = null;
   const line = [];
   for (const piece of dropIntro(rest).split(/[,\n]/)) {
-    let part = tidy(piece);
-    if (!part || isOnlyFiller(part)) continue;
+    let part = tidy(piece.trim().replace(LEAD_IN, ''));
+    if (!part || isOnlyFiller(part) || (COMPLAINT.test(part) && !/\d/.test(part))) continue;
     const before = BEFORE.exec(part);
     if (AFTER.test(part)) {
       landmark = tidy(part.replace(AFTER, ''));

@@ -73,7 +73,7 @@ function Desk({ user, onLogout }) {
         <p>{health.data?.synced_at ? `TMS feed last read ${stamp(health.data.synced_at)}` : 'TMS feed not read yet'}{health.data?.open_writes ? `, ${health.data.open_writes} updates still being recorded` : ''}</p>
         <span>{user}</span><button type="button" onClick={onLogout}>Log out</button>
       </header>
-      {metrics.data && <Metrics m={metrics.data} onAttention={() => change('status', 'attention')} />}
+      {metrics.data && <Metrics m={metrics.data} onShow={(status) => change('status', status)} />}
       <div className="filters">
         {pick('status', 'Status', STATUS)}
         {pick('reason', 'Reason', REASON)}
@@ -119,7 +119,7 @@ function Desk({ user, onLogout }) {
   );
 }
 
-function Metrics({ m, onAttention }) {
+function Metrics({ m, onShow }) {
   const tiles = [
     ['Contacted', count(m.contacted), `${count(m.replied)} replied`],
     ['Resolved', count(m.resolved), `${count(m.returned)} returns, ${count(m.opted_out)} opt-outs`],
@@ -131,7 +131,8 @@ function Metrics({ m, onAttention }) {
   return (
     <section className="metrics" aria-label="Results">
       {tiles.map(([label, value, note]) => <div key={label}><p>{label}</p><strong>{value}</strong><small>{note}</small></div>)}
-      <button type="button" className={m.needs_attention ? 'hot' : ''} onClick={onAttention}><p>Needs attention</p><strong>{count(m.needs_attention)}</strong><small>Show these</small></button>
+      <button type="button" className={m.needs_attention ? 'hot' : ''} onClick={() => onShow('attention')}><p>Needs attention</p><strong>{count(m.needs_attention)}</strong><small>Show these</small></button>
+      <button type="button" onClick={() => onShow('no_reply')}><p>No reply</p><strong>{count(m.no_reply)}</strong><small>Silent after one reminder. Show these</small></button>
     </section>
   );
 }

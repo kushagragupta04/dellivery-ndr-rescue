@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { startService } from '../eval/harness.js';
+import { NO_REPLY } from '../src/agent/conversations.js';
 import { createPoller } from '../src/jobs/poller.js';
 import { makeNdr } from './fake-tms.js';
 
@@ -87,6 +88,18 @@ test('metrics count rescues, not returns', async () => {
   assert.deepEqual([m.contacted, m.resolved, m.rescued, m.returned, m.opted_out], [5, 3, 1, 1, 1]);
   assert.equal(m.rescued_of_contacted, 0.2);
   assert.ok(m.median_resolve_s >= 0 && m.cost_per_rescue_inr === 0);
+});
+
+test('silent customers have their own queue, below the chats that need help', async () => {
+  const flag = (i, why) => s.db.query(`update conversations set state = 'handed_over', needs_attention = $2, updated_at = now() where awb = $1`, [ndrs[i].awb, why]);
+  await flag(0, 'Customer asked for a person');
+  await flag(4, NO_REPLY);
+  const list = async (q) => (await call(`/api/console/conversations?${q}`)).body.conversations.map((c) => c.awb);
+  assert.deepEqual(await list('status=attention'), [ndrs[0].awb]);
+  assert.deepEqual(await list('status=no_reply'), [ndrs[4].awb]);
+  assert.equal((await list(''))[0], ndrs[0].awb, 'urgent first, though the silent chat is newer');
+  const { body: m } = await call('/api/console/metrics');
+  assert.deepEqual([m.needs_attention, m.no_reply, m.contacted], [1, 1, 5], 'a silent customer still counts as contacted');
 });
 
 test('the customer page: demo chat, no private data, bad links', async () => {

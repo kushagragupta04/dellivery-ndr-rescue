@@ -43,7 +43,7 @@ check('cancel, discount and prepaid', [
 ], (t) => { const r = read(t); return ['cancel', 'discount', 'prepaid'].filter((k) => r[k]).join('+'); });
 
 check('language, and messages too short to tell', [
-  ['Deliver tomorrow evening', 'en'], ['kal shaam ko bhej do', 'hinglish'], ['कल शाम', 'hi'], ['நாளை', 'ta'], ['naalaikku vaanga', 'ta'],
+  ['Deliver tomorrow evening', 'en'], ['kal shaam ko bhej do', 'hinglish'], ['कल शाम', 'hi'], ['நாளை', 'ta'], ['naalaikku vaanga', 'ta'], ['UPI se de dunga', 'hinglish'], ['I will pay by UPI', 'en'],
   ['ok', null], ['STOP', null], ['400021', null], ['yes', null],
 ], detectLanguage);
 
@@ -57,6 +57,23 @@ test('addresses', () => {
   assert.deepEqual(p('call me on 9876543210'), [null, null, null, null]);
   assert.deepEqual(p('after 6 pm'), [null, null, null, null]);
   assert.deepEqual(p('Tomorrow evening, B-17, Green Park, near Sunday Market, 110016'), ['B-17, Green Park', 'Sunday Market', '110016', null]);
+});
+
+test('an address is saved without the sentence around it', () => {
+  for (const [text, line1] of [
+    ['You have the wrong flat. Please make it Flat 9C, Lotus Towers, opposite the metro station, 560038', 'Flat 9C, Lotus Towers'],
+    ['Please change it to House 12, Gandhi Road, near post office, 400021', 'House 12, Gandhi Road'],
+    ['No no, that is old. New address: B-4, Sai Kripa, behind temple, 411021', 'B-4, Sai Kripa'],
+    ['The courier went to the wrong house! Deliver to 22 Park Street, near the lake, 560038', '22 Park Street'],
+    ['I have moved. Now I stay at Flat 5, Dr. Ambedkar Road, near bank, 400021', 'Flat 5, Dr. Ambedkar Road'],
+    ['Sorry for the confusion. Update it to 7/3 St. Marks Road, next to SBI, 560038', '7/3 St. Marks Road'],
+    ['Galat address hai. Naya address 12 MG Road, bank ke paas, 411021 hai', '12 MG Road'],
+    ['Yeh purana address hai. Flat 8, Rose Villa, school ke samne, 400021 kar do', 'Flat 8, Rose Villa'],
+    ['bhai galat ghar pe gaye the, sahi pata hai 55 Tilak Road, hospital ke samne, 411021', '55 Tilak Road'],
+    ['H. No. 23, Gali No. 4, near water tank, 110016', 'H. No. 23, Gali No. 4'],
+    ['Flat. 9, Correct Road, near bank, 400021', 'Flat. 9, Correct Road'],
+    ['St. Marks Road 7, near bank, 560038', 'St. Marks Road 7'],
+  ]) assert.equal(parseAddress(text).line1, line1, text);
 });
 
 test('dates are Indian dates, and only bookable ones are offered', () => {

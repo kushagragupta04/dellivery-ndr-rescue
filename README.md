@@ -59,7 +59,7 @@ The second call answers once the TMS write has settled, or after 20 seconds with
 | M2 | TMS client: retries, rate limit, pagination, idempotent writes | Done |
 | M3 | Agent: five reasons, four languages, read-back, one reminder, polite close | Done |
 | M4 | Write-back and per-shipment timeline | Done |
-| M5 | Ops console: filters, chat view, takeover, metrics | Done |
+| M5 | Ops console: filters, chat view, takeover, metrics, separate queues for urgent chats and silent customers | Done |
 | M6 | PII masking, no promises, STOP | Done |
 | G1 | Eval harness and ₹ cost per rescue | Done |
 | G2 | Per-brand tone, allowed actions and languages | Done: `config/brands/`. Dellivery gave no brand rules, so the tones are our examples and no real brand is restricted |

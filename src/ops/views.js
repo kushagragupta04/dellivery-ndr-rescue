@@ -1,3 +1,4 @@
+import { NO_REPLY } from '../agent/conversations.js';
 import { COSTS, costInr } from './costs.js';
 
 export const maskPhone = (phone) => (phone ? `••••••${String(phone).slice(-4)}` : null);
@@ -6,7 +7,9 @@ export const maskPhone = (phone) => (phone ? `••••••${String(phone).
 // corrected address or online payment. A confirmed return is resolved, not rescued.
 const RESCUED = `(c.resolved_at is not null and c.resolved_version is not null and c.outcome ~ '(reattempt|address|prepaid)')`;
 const STATUS = {
-  attention: 'c.needs_attention is not null',
+  // Both go to the desk. A silent customer can wait; the rest need help now.
+  attention: `c.needs_attention is not null and c.needs_attention <> '${NO_REPLY}'`,
+  no_reply: `c.needs_attention = '${NO_REPLY}'`,
   human: `c.handled_by = 'human'`,
   waiting: `c.state in ('collecting','awaiting_yes') and c.handled_by = 'bot'`,
   recording: `c.state = 'writing'`,
@@ -44,7 +47,7 @@ export function createViews({ db }) {
          ${FROM}
          left join lateral (select text, role from messages m where m.conversation_id = c.id order by m.id desc limit 1) last on true
          where ${w.sql}
-         order by (c.needs_attention is not null) desc, c.updated_at desc, c.id
+         order by coalesce(${STATUS.attention}, false) desc, c.updated_at desc, c.id
          limit ${perPage} offset ${(page - 1) * perPage}`, w.params),
       db.query(`select count(*)::int as total ${FROM} where ${w.sql}`, w.params),
     ]);
@@ -87,6 +90,7 @@ export function createViews({ db }) {
                 count(*) filter (where ${STATUS.returned})::int as returned,
                 count(*) filter (where ${STATUS.opted_out})::int as opted_out,
                 count(*) filter (where ${STATUS.attention})::int as needs_attention,
+                count(*) filter (where ${STATUS.no_reply})::int as no_reply,
                 count(*) filter (where ${STATUS.human})::int as with_human,
                 percentile_cont(0.5) within group (order by extract(epoch from c.resolved_at - c.first_message_at))
                   filter (where c.resolved_at is not null)::float as median_resolve_s,

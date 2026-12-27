@@ -52,7 +52,7 @@ label > * { font-weight: 400; font-size: 15px; }
 .desk { height: 100dvh; display: flex; flex-direction: column; }
 .bar { display: flex; align-items: center; gap: 14px; padding: 8px 18px; background: var(--green-deep); color: #fff; }
 .bar h1 { font-size: 17px; } .bar p { flex: 1; font-size: 13px; opacity: .85; } .bar button { background: transparent; border-color: #ffffff70; min-height: 32px; padding: 3px 10px; }
-.metrics { display: grid; grid-template-columns: repeat(7, 1fr); background: var(--paper); border-bottom: 1px solid var(--line); }
+.metrics { display: grid; grid-template-columns: repeat(8, 1fr); background: var(--paper); border-bottom: 1px solid var(--line); }
 .metrics > * { padding: 11px 16px; border: 0; border-right: 1px solid var(--line); border-radius: 0; text-align: left; background: none; }
 .metrics > button { display: grid; align-content: start; }
 .metrics > :last-child { border-right: 0; }

@@ -14,6 +14,9 @@ const openingLanguage = (s) => s.customer.preferred_language ?? CITY_LANGUAGE[s.
 
 export class NotFound extends Error {}
 
+/** Why a silent customer goes to the desk. The console keeps these apart from chats that need help now. */
+export const NO_REPLY = 'No reply after one reminder';
+
 /**
  * Runs conversations: loads state, asks `decide` what a message means, and saves
  * the result. The web chat and the eval hooks both come through here.
@@ -225,9 +228,8 @@ export function createConversations({ db, vault, tenants, isServiceable, outbox,
       return 'opted_out';
     }
     if (c.reminded_at) {
-      const attention = 'No reply after one reminder';
-      await tx.query(`update conversations set state = 'handed_over', needs_attention = $2, reminder_due_at = null, updated_at = now() where id = $1`, [c.id, attention]);
-      await event(tx, c, 'handed_to_ops', { reason: attention });
+      await tx.query(`update conversations set state = 'handed_over', needs_attention = $2, reminder_due_at = null, updated_at = now() where id = $1`, [c.id, NO_REPLY]);
+      await event(tx, c, 'handed_to_ops', { reason: NO_REPLY });
       return 'handed_over';
     }
     await tx.query(
