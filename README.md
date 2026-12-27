@@ -2,7 +2,7 @@
 
 When a delivery fails, this agent messages the customer in English, Hindi, Hinglish or Tamil, agrees a fix, and records it in Dellivery's transport system (TMS) without booking twice. The NDR desk watches every chat in a console and can take over.
 
-**Live link:** _added after deployment_
+**Live link:** https://dellivery-ndr-rescue.azurewebsites.net
 
 ## Test logins
 | Page | Login |
@@ -10,7 +10,7 @@ When a delivery fails, this agent messages the customer in English, Hindi, Hingl
 | Customer chat: `/` | None. Pick a failure reason and a language |
 | Ops console: `/console` | User `desk`, password `rescue-demo-2026` |
 
-All shipments and customers are sandbox data.
+All shipments and customers are sandbox data. About 40 of the console chats were answered by simulated customers (`npm run seed:demo`), so the metrics have something to show; they are not real rescues.
 
 ## Try it in two minutes
 1. On the home page, choose **Not reachable** and open the chat.

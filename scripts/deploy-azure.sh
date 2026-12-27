@@ -43,7 +43,18 @@ az webapp config appsettings set -g "$RG" -n "$APP" --settings "@$SETTINGS" -o n
 
 git archive HEAD | tar -x -C "$BUILD"
 (cd "$BUILD" && npm ci --silent && npm run build --silent && npm prune --omit=dev --silent && zip -qr app.zip . -x 'test/*' '.github/*')
-az webapp deploy -g "$RG" -n "$APP" --type zip --src-path "$BUILD/app.zip" -o none
+STARTED=$(date -u +%Y-%m-%dT%H:%M:%S)
+# Saving settings restarts the upload service, which can cut this connection after the upload has landed.
+# So on an error, wait for Azure's own record of the newest deployment: 4 means success, 3 means failed.
+if ! az webapp deploy -g "$RG" -n "$APP" --type zip --src-path "$BUILD/app.zip" -o none; then
+  echo "The upload reported an error; checking Azure's deployment record."
+  for _ in $(seq 24); do
+    STATUS=$(az webapp log deployment list -g "$RG" -n "$APP" --query "[?received_time>='$STARTED'] | [0].status" -o tsv 2>/dev/null || true)
+    case "$STATUS" in 4) break ;; 3) echo "Deployment failed."; exit 1 ;; esac
+    sleep 5
+  done
+  [ "$STATUS" = 4 ] || { echo "Azure has no successful deployment on record. Run this again."; exit 1; }
+fi
 
 HOST=$(az webapp show -g "$RG" -n "$APP" --query defaultHostName -o tsv)
 for _ in $(seq 30); do curl -fsS -m 10 "https://$HOST/healthz" && { echo; echo "Live: https://$HOST"; exit 0; }; sleep 5; done
