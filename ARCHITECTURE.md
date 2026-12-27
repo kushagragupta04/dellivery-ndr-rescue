@@ -55,6 +55,30 @@ The TMS sometimes applies a write and then loses the response. So a timeout or a
 `test/lost-response.test.js` breaks 100 shipments in each of four ways and checks that each has exactly one re-attempt.
 
 ## Data model
+```mermaid
+erDiagram
+  tenants ||--o{ shipments : "has"
+  shipments ||--o{ conversations : "one per failed delivery"
+  conversations ||--o{ messages : "contains"
+  conversations ||--o{ outbox : "writes for each decision"
+  conversations |o--o{ timeline : "events"
+  conversations |o--o{ llm_calls : "model calls"
+  outbox {
+    uuid idempotency_key "made before the first send"
+    int version "which decision"
+    text status "pending, unknown, confirmed..."
+  }
+  conversations {
+    text state
+    text handled_by "bot or human"
+    text needs_attention
+  }
+  shipments {
+    text awb
+    text reason_code
+  }
+```
+
 | Table | Holds |
 | --- | --- |
 | `tenants` | One row per TMS key, encrypted, and how far the feed has been read |
@@ -67,7 +91,25 @@ The TMS sometimes applies a write and then loses the response. So a timeout or a
 | `pincodes` | Serviceability answers, kept for 7 days |
 | `llm_calls` | The masked prompt, tokens and time of each model call |
 
-**Chat states:** `collecting` → `awaiting_yes` → `writing` → `closed`, with `handed_over` when a person is needed.
+**Chat states**
+
+```mermaid
+stateDiagram-v2
+  [*] --> collecting: failed delivery found
+  collecting --> awaiting_yes: plan is complete, read it back
+  awaiting_yes --> collecting: customer says no
+  awaiting_yes --> writing: clear yes
+  collecting --> closed: STOP, sent to the TMS at once
+  writing --> closed: TMS confirmed
+  writing --> collecting: TMS refused, ask again
+  writing --> handed_over: TMS never confirmed
+  collecting --> handed_over: needs a person, or silent after one reminder
+  handed_over --> collecting: desk gives it back
+  handed_over --> closed: desk closes it
+  closed --> [*]
+```
+
+This shows the main paths. STOP, a request for a person and silence work the same way in `awaiting_yes`. The desk can also take over or close a chat at other points, and a customer can write again after it closes.
 
 ## Rate limit
 The TMS allows 30 requests a minute for each key. Each key has its own limiter: a burst of 5 and then 25 a minute, which can never pass 30 in any minute. Writes go first, then live chats, then the feed.

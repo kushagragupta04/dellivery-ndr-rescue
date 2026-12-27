@@ -4,6 +4,21 @@ When a delivery fails, this agent messages the customer in English, Hindi, Hingl
 
 **Live link:** https://dellivery-ndr-rescue.azurewebsites.net
 
+## See it working
+Real chats on the live site, with sandbox customers.
+
+| Hinglish: new delivery slot | English: address fix | Tamil: return to seller |
+| --- | --- | --- |
+| <img src="docs/images/chat-hinglish.png" width="260" alt="Hinglish chat: the customer asks for tomorrow evening, the bot repeats the date, the customer says haan, and the delivery is booked"> | <img src="docs/images/chat-english.png" width="260" alt="English chat: the customer corrects the flat number, the bot reads the address back, and saves it after a yes"> | <img src="docs/images/chat-tamil.png" width="260" alt="Tamil chat: the customer refuses the parcel, the bot confirms the return, and records it after a yes"> |
+
+**The desk sees every chat.** This is the Hinglish chat above, with what was sent to the TMS and its full timeline. The phone number is masked.
+
+![Ops console with results across the top, the list of chats on the left, and one open chat with its TMS write and timeline](docs/images/console-chat.png)
+
+**A person can take over, but still cannot promise money.** The bot goes silent, and the message "You get 10% off" is blocked.
+
+![Console after a takeover, showing the blocked message](docs/images/console-takeover.png)
+
 ## Test logins
 | Page | Login |
 | --- | --- |
@@ -17,6 +32,60 @@ All shipments and customers are sandbox data. About 40 of the console chats were
 2. Write `kal shaam ko bhej do`, check the date it repeats, then write `haan`.
 3. Open the console, press **Use the test login**, pick that chat and read its timeline.
 4. Press **Take over**, and try sending `You get 10% off`. It is blocked.
+
+## How it works
+**The system:** one Node service, one database. Code makes every decision; the AI model only labels messages the rules cannot read.
+
+```mermaid
+flowchart TB
+  Customer([Customer]) <--> Bot
+  Desk([NDR desk]) <--> Console
+  subgraph service [Node service on Azure]
+    Poller[Poller<br/>finds failed deliveries]
+    Bot[Chat<br/>4 languages]
+    Rules[Rules<br/>read the message]
+    Decide[decide<br/>picks the next step]
+    Console[Ops console<br/>watch, take over]
+    Outbox[Outbox worker<br/>the only TMS writer]
+  end
+  Gemini[Gemini<br/>labels only]
+  DB[(Postgres)]
+  TMS[(Dellivery TMS)]
+  TMS -- failed deliveries --> Poller --> Bot
+  Bot --> Rules --> Decide
+  Rules -. "masked text, only if unsure" .-> Gemini
+  Decide -- "decision + write, saved together" --> DB
+  Console <--> DB
+  DB --> Outbox -- one key per decision --> TMS
+```
+
+**One rescue, even when the TMS loses its answer:** the same key is sent again, so the delivery is booked once.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor C as Customer
+  participant B as Agent
+  participant D as Postgres
+  participant O as Outbox worker
+  participant T as Dellivery TMS
+  T->>B: Failed delivery: not reachable
+  B->>C: Which day and time suit you?
+  C->>B: kal shaam ko bhej do
+  B->>C: Monday 28 December, evening. Is this right?
+  C->>B: haan
+  B->>D: Save decision, timeline and write (key K1)
+  O->>D: Pick up the write
+  O->>T: Book it, key K1
+  T--xO: Booked, but the answer is lost
+  Note over O: No answer means unknown, not failed
+  O->>T: Send again, same key K1
+  T->>O: Same booking, no second one
+  O->>D: Mark confirmed
+  B->>C: Done. Your delivery is booked.
+```
+
+[ARCHITECTURE.md](ARCHITECTURE.md) has the detailed diagram, chat states, data model and trade-offs.
 
 ## Run it locally
 Needs Node 22 or newer. No database to install: without `DATABASE_URL` it uses a local file database.
