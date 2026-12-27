@@ -29,7 +29,7 @@ fi
 
 az appservice plan show -g "$RG" -n "$PLAN" -o none 2>/dev/null || az appservice plan create -g "$RG" -n "$PLAN" -l "$REGION" --is-linux --sku B1 -o none
 az webapp show -g "$RG" -n "$APP" -o none 2>/dev/null || az webapp create -g "$RG" -p "$PLAN" -n "$APP" --runtime "NODE:24-lts" -o none
-az webapp update -g "$RG" -n "$APP" --https-only true -o none
+az webapp update -g "$RG" -n "$APP" --https-only true --client-affinity-enabled false -o none
 az webapp config set -g "$RG" -n "$APP" --always-on true --startup-file "node src/server.js" --min-tls-version 1.2 -o none
 
 # Settings travel in a file, not on the command line, where other processes could read them.
