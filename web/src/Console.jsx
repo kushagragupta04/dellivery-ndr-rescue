@@ -16,10 +16,15 @@ export function Console() {
 
 function Login({ onDone }) {
   const [problem, setProblem] = useState('');
-  async function submit(e) {
+  const [test, setTest] = useState({});
+  useEffect(() => { api('/console/test-login').then(setTest).catch(() => {}); }, []);
+  async function logIn(user, password) {
+    try { await api('/console/login', { user, password }); onDone(); } catch (err) { setProblem(err.message); }
+  }
+  function submit(e) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    try { await api('/console/login', { user: form.get('user'), password: form.get('password') }); onDone(); } catch (err) { setProblem(err.message); }
+    logIn(form.get('user'), form.get('password'));
   }
   return (
     <main className="notice">
@@ -29,6 +34,12 @@ function Login({ onDone }) {
         <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
         <button className="primary">Log in</button>
         {problem && <p className="problem" role="alert">{problem}</p>}
+        {test.password && (
+          <div className="test-login">
+            <p className="hint">Just testing? All data here is sandbox data.<br />User: <code>{test.user}</code><br />Password: <code>{test.password}</code></p>
+            <button type="button" onClick={() => logIn(test.user, test.password)}>Use the test login</button>
+          </div>
+        )}
       </form>
     </main>
   );

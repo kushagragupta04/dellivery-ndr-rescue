@@ -44,7 +44,7 @@ export function Home() {
           <h2>Work as the NDR desk</h2>
           <p>See every conversation, take one over, and check how many deliveries were rescued.</p>
           <a className="button" href="/console">Open the console</a>
-          <p className="hint">The test login is in the project’s README.</p>
+          <p className="hint">The login page has a test login you can use.</p>
         </section>
       </div>
       <p className="hint">All shipments and customers here are sandbox data.</p>

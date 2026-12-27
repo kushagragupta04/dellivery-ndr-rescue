@@ -32,6 +32,14 @@ test('the console is closed without a valid login', async () => {
   }
 });
 
+test('the test login is shown only when it is switched on', async () => {
+  assert.deepEqual((await call('/api/console/test-login', undefined, {})).body, {}, 'off by default');
+  const demo = await startService({ ndrs: [], login: { secret: 'x', user: 'desk', password: 'shown', showTestLogin: true } });
+  const r = await fetch(`${demo.base}/api/console/test-login`);
+  assert.deepEqual(await r.json(), { user: 'desk', password: 'shown' });
+  await demo.close();
+});
+
 test('list and filters', async () => {
   const total = async (q) => (await call(`/api/console/conversations?${q}`)).body.total;
   assert.equal(await total(''), 5);

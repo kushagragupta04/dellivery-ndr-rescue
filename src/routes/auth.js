@@ -7,7 +7,7 @@ const digest = (v) => crypto.createHash('sha256').update(String(v)).digest();
 const same = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
 
 /** One shared desk login. The session is a signed cookie, so nothing is stored on the server. */
-export function createAuth({ secret, user, password, secure }) {
+export function createAuth({ secret, user, password, secure, showTestLogin = false }) {
   const key = crypto.createHash('sha256').update(`console-session:${secret}`).digest();
   const sign = (value) => crypto.createHmac('sha256', key).update(value).digest('base64url');
   const allow = createRateLimit({ max: 10, windowMs: 5 * 60000 });
@@ -33,6 +33,9 @@ export function createAuth({ secret, user, password, secure }) {
     return next();
   }
 
+  /** Lets the login page show the shared test login. Off unless SHOW_TEST_LOGIN is true. */
+  const testLogin = (_req, res) => res.json(showTestLogin && password ? { user, password } : {});
+
   const logout = (_req, res) => { res.clearCookie(COOKIE, options); res.json({ ok: true }); };
-  return { login, logout, requireLogin };
+  return { login, logout, testLogin, requireLogin };
 }

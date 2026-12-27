@@ -5,11 +5,12 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const FILTERS = ['status', 'reason', 'language', 'brand', 'source', 'replied', 'q'];
 const filters = (query) => Object.fromEntries(FILTERS.map((k) => [k, typeof query[k] === 'string' ? query[k].slice(0, 80) : '']));
 
-/** The ops console's API. Everything after login needs the session cookie. */
+/** The ops console's API. Everything below `requireLogin` needs the session cookie. */
 export function consoleRoutes({ auth, views, desk, tenantId }) {
   const router = Router();
   router.post('/login', auth.login);
   router.post('/logout', auth.logout);
+  router.get('/test-login', auth.testLogin);
   router.use(auth.requireLogin);
   router.param('id', (req, res, next, id) => (UUID.test(id) ? next() : res.status(404).json({ error: 'Unknown conversation' })));
 

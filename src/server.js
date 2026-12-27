@@ -17,7 +17,7 @@ const { app, conversations, outbox, tenants, setLiveTenant } = createApp({
   evalHooks: env.EVAL_HOOKS_ENABLED === 'true',
   contact: env.OPS_CONTACT || undefined,
   model: env.GEMINI_API_KEY ? createModel({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || undefined }) : null,
-  login: { secret: env.APP_SECRET, user: env.CONSOLE_USER || 'desk', password: env.CONSOLE_PASSWORD, secure: production },
+  login: { secret: env.APP_SECRET, user: env.CONSOLE_USER || 'desk', password: env.CONSOLE_PASSWORD, secure: production, showTestLogin: env.SHOW_TEST_LOGIN === 'true' },
   reminderMs,
 });
 

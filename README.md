@@ -8,14 +8,14 @@ When a delivery fails, this agent messages the customer in English, Hindi, Hingl
 | Page | Login |
 | --- | --- |
 | Customer chat: `/` | None. Pick a failure reason and a language |
-| Ops console: `/console` | User `desk`, password `rescue-demo-2026` |
+| Ops console: `/console` | Press **Use the test login**, or enter user `desk`, password `rescue-demo-2026` |
 
 All shipments and customers are sandbox data. About 40 of the console chats were answered by simulated customers (`npm run seed:demo`), so the metrics have something to show; they are not real rescues.
 
 ## Try it in two minutes
 1. On the home page, choose **Not reachable** and open the chat.
 2. Write `kal shaam ko bhej do`, check the date it repeats, then write `haan`.
-3. Open the console, pick that chat and read its timeline.
+3. Open the console, press **Use the test login**, pick that chat and read its timeline.
 4. Press **Take over**, and try sending `You get 10% off`. It is blocked.
 
 ## Run it locally
@@ -40,7 +40,7 @@ The sandbox sometimes fails for minutes at a time. If making a key fails, run th
 | `npm run seed:demo` | Plays simulated customers into a running server |
 | `scripts/deploy-azure.sh` | Creates the Azure resources and deploys |
 
-To deploy, sign in with `az login` and create `.env.production` with `TMS_BASE_URL`, `TMS_API_KEY`, a new `APP_SECRET`, `CONSOLE_USER`, `CONSOLE_PASSWORD`, `EVAL_HOOKS_ENABLED=true` and `GEMINI_API_KEY`.
+To deploy, sign in with `az login` and create `.env.production` with `TMS_BASE_URL`, `TMS_API_KEY`, a new `APP_SECRET`, `CONSOLE_USER`, `CONSOLE_PASSWORD`, `EVAL_HOOKS_ENABLED=true` and `GEMINI_API_KEY`. Add `SHOW_TEST_LOGIN=true` only for a public demo.
 
 ## Test hooks
 On when `EVAL_HOOKS_ENABLED=true`.
