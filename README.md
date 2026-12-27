@@ -76,9 +76,9 @@ The second call answers once the TMS write has settled, or after 20 seconds with
 | 32 more new chats, first run after more fixes | 27 |
 | All 148 harder chats, now | 148 |
 
-These runs use the rules alone, with the AI model off. The first-run scores, 82% and 84%, are the honest guide to unseen messages: the rules were later fixed for every miss. We wrote the harder chats ourselves, so real customers will find new gaps.
+These runs use the rules alone, with the AI model off. With Gemini on, the 300 samples and the 148 harder chats also all pass; it was called 13 times. The first-run scores, 82% and 84%, are the honest guide to unseen messages: the rules were later fixed for every miss. We wrote the harder chats ourselves, so real customers will find new gaps.
 
-**Cost:** about ₹2.70 per rescue at 1,000 rescues a month. That is nearly all hosting, assumed at $30 a month and ₹90 to the dollar in `config/costs.json`. Real WhatsApp messages would add to it.
+**Cost:** about ₹3.17 per rescue at 1,000 rescues a month, and ₹10.56 at 300. That is nearly all hosting: $35.20 a month at Azure list prices for India South Central, before tax, at an assumed ₹90 to the dollar (`config/costs.json`). Real WhatsApp messages would add to it.
 
 ## AI usage log
 | Tool | Used for |
@@ -86,6 +86,6 @@ These runs use the rules alone, with the AI model off. The first-run scores, 82%
 | Claude Code (Anthropic) | Helping with the design and build plan, writing most of the code, tests and documents, and testing against the live sandbox |
 | Gemini 3.5 Flash-Lite | In the product: labels messages the rules cannot read. Optional |
 
-The author brought the initial design document, chose the stack, hosting and scope, and approved the build plan before any code was written.
+The author brought the initial design document, chose the stack, hosting and scope, and approved the build plan before any code was written. The author has reviewed the code.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [docs/tms-findings.md](docs/tms-findings.md) for how the sandbox really behaves.
